@@ -1,0 +1,3 @@
+<resources>
+    <bool name="remember_adb_diagnostics">true</bool>
+</resources>

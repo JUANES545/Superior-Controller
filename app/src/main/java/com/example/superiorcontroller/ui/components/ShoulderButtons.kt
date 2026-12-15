@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.example.superiorcontroller.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -110,16 +113,19 @@ fun AnalogTrigger(
     var isDragging by remember { mutableStateOf(false) }
 
     val displayFill = if (isDragging) fill.coerceIn(0f, 1f) else hwValue.coerceIn(0f, 1f)
+    val xbox = LocalXboxControls.current
+    val shape = if (xbox) RoundedCornerShape(24.dp, 24.dp, 10.dp, 10.dp) else CapsuleShape
+    val accent = if (xbox) Color(0xFF40772F) else accentColor
     val pct = (displayFill * 100).toInt()
     val borderAlpha = 0.2f + 0.8f * displayFill
-    val gradientTop = remember(accentColor) { accentColor.copy(alpha = 0.4f) }
+    val gradientTop = remember(accent) { accent.copy(alpha = 0.4f) }
 
     Box(
         modifier = modifier
             .width(width)
             .height(height)
-            .clip(CapsuleShape)
-            .background(TRIGGER_TRACK)
+            .clip(shape)
+            .background(if (xbox) KeyCap else TRIGGER_TRACK)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false).also { it.consume() }
@@ -136,7 +142,7 @@ fun AnalogTrigger(
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
-                            val pointer = event.changes.firstOrNull() ?: break
+                            val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
                             pointer.consume()
                             if (!pointer.pressed) break
                             val next = (1f - pointer.position.y / h).coerceIn(0f, 1f)
@@ -176,14 +182,14 @@ fun AnalogTrigger(
                     .fillMaxWidth()
                     .fillMaxHeight(displayFill)
                     .align(Alignment.BottomCenter)
-                    .background(Brush.verticalGradient(listOf(gradientTop, accentColor)))
+                    .background(Brush.verticalGradient(listOf(gradientTop, accent)))
             )
         }
 
         Box(
             Modifier
                 .matchParentSize()
-                .border(1.5.dp, accentColor.copy(alpha = borderAlpha), CapsuleShape)
+                .border(1.5.dp, if (xbox) (if (pct > 0) KeyActive else KeyRim) else accentColor.copy(alpha = borderAlpha), shape)
         )
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -225,11 +231,13 @@ fun TriggerButton(
                 }
             },
         shape = RoundedCornerShape(12.dp),
-        color = if (isActive) TRIGGER_COLOR.copy(alpha = 0.6f) else TRIGGER_COLOR,
+        color = if (LocalXboxControls.current) (if (isActive) KeyActive else KeyCap)
+            else if (isActive) TRIGGER_COLOR.copy(alpha = 0.6f) else TRIGGER_COLOR,
         shadowElevation = if (isActive) 1.dp else 4.dp
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Text(text = label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color.White)
+            Text(text = label, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp,
+                color = if (LocalXboxControls.current && isActive) Color.Black else Color.White)
         }
     }
 }
@@ -289,6 +297,7 @@ fun HomeButton(
     val context = LocalContext.current
     var pressed by remember { mutableStateOf(false) }
     val isActive = pressed || hwPressed
+    val xbox = LocalXboxControls.current
 
     Surface(
         modifier = modifier
@@ -306,11 +315,14 @@ fun HomeButton(
                 }
             },
         shape = CircleShape,
-        color = if (isActive) HOME_COLOR.copy(alpha = 0.6f) else HOME_COLOR,
+        color = if (xbox) (if (isActive) KeyActive else KeyCap)
+            else if (isActive) HOME_COLOR.copy(alpha = 0.6f) else HOME_COLOR,
+        border = if (xbox) BorderStroke(1.5.dp, KeyActive) else null,
         shadowElevation = if (isActive) 1.dp else 4.dp
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Icon(
+            if (xbox) ControllerGlyph(GamepadButtons.HOME, stringResource(R.string.label_home), isActive)
+            else Icon(
                 Icons.Default.Home,
                 contentDescription = "Home",
                 tint = Color.White,
@@ -351,6 +363,7 @@ fun ControlButton(
     val context = LocalContext.current
     var pressed by remember { mutableStateOf(false) }
     val isActive = pressed || hwPressed
+    val xbox = LocalXboxControls.current
 
     Surface(
         modifier = modifier
@@ -368,12 +381,24 @@ fun ControlButton(
                     onRelease(button)
                 }
             },
-        shape = RoundedCornerShape(8.dp),
-        color = if (isActive) color.copy(alpha = 0.6f) else color,
+        shape = if (xbox) CapsuleShape else RoundedCornerShape(8.dp),
+        color = if (xbox) (if (isActive) KeyActive else KeyCap) else if (isActive) color.copy(alpha = 0.6f) else color,
+        border = if (xbox) BorderStroke(1.dp, KeyRim) else null,
         shadowElevation = if (isActive) 1.dp else 4.dp
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Text(text = label, fontWeight = FontWeight.Bold, fontSize = fontSize.sp, color = Color.White)
+            if (xbox && (button == GamepadButtons.BACK || button == GamepadButtons.START)) {
+                val name = if (button == GamepadButtons.BACK) R.string.pad_view else R.string.pad_menu
+                ControllerGlyph(button, stringResource(name), isActive)
+            } else {
+                val text = when {
+                    xbox && button == GamepadButtons.L3 -> "LS"
+                    xbox && button == GamepadButtons.R3 -> "RS"
+                    else -> label
+                }
+                Text(text = text, fontWeight = FontWeight.Bold, fontSize = fontSize.sp,
+                    color = if (xbox && isActive) Color.Black else Color.White)
+            }
         }
     }
 }

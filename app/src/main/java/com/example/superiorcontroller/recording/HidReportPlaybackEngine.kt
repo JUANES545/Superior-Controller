@@ -1,5 +1,6 @@
 package com.example.superiorcontroller.recording
 
+import com.example.superiorcontroller.hid.GamepadReportBuilder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,13 +52,11 @@ class HidReportPlaybackEngine {
     val isPlaying: Boolean get() = isRunning && !paused
 
     fun play(data: HidRecordingData) {
-        stop()
+        check(!isRunning) { "Playback already running" }
         stopped.set(false)
         paused = false
         pausedAtNs = 0
         _stats.value = PlaybackStats()
-
-        val slots = preprocessToSlots(data.frames, data.durationMs)
 
         _progress.value = PlaybackProgress(
             status = PlaybackStatus.PLAYING,
@@ -68,6 +67,7 @@ class HidReportPlaybackEngine {
 
         val thread = Thread({
             try {
+                val slots = preprocessToSlots(data.frames, data.durationMs)
                 runFrameAligned(slots, data.durationMs)
             } catch (_: InterruptedException) {
             } finally {
@@ -97,9 +97,6 @@ class HidReportPlaybackEngine {
         stopped.set(true)
         paused = false
         playThread?.interrupt()
-        playThread?.join(500)
-        playThread = null
-        _progress.value = PlaybackProgress()
     }
 
     // ── Preprocessing: irregular frames → fixed-rate slots ──────────────
@@ -114,15 +111,10 @@ class HidReportPlaybackEngine {
         val slots = ArrayList<ByteArray>(slotCount)
         var frameIdx = 0
 
-        val neutral = ByteArray(9).apply {
-            this[3] = 128.toByte()
-            this[4] = 128.toByte()
-            this[5] = 128.toByte()
-            this[6] = 128.toByte()
-        }
-        var currentReport: ByteArray = frames.firstOrNull()?.report ?: neutral
+        var currentReport = GamepadReportBuilder.neutralReport()
 
         for (slot in 0 until slotCount) {
+            if (stopped.get()) return emptyList()
             val slotEndNs = (slot + 1).toLong() * SLOT_INTERVAL_NS
 
             while (frameIdx < frames.size && frames[frameIdx].relativeNs <= slotEndNs) {
@@ -192,10 +184,7 @@ class HidReportPlaybackEngine {
             }
             if (nowNs - lastProgressNs >= PROGRESS_INTERVAL_NS) {
                 val elapsedMs = (nowNs - startNs - pauseAccumulatedNs) / NS_PER_MS
-                _progress.value = _progress.value.copy(
-                    currentMs = elapsedMs,
-                    status = PlaybackStatus.PLAYING
-                )
+                _progress.value = _progress.value.copy(currentMs = elapsedMs)
                 lastProgressNs = nowNs
             }
         }
@@ -241,13 +230,7 @@ class HidReportPlaybackEngine {
     }
 
     private fun sendNeutral() {
-        val neutral = ByteArray(9).apply {
-            this[3] = 128.toByte()
-            this[4] = 128.toByte()
-            this[5] = 128.toByte()
-            this[6] = 128.toByte()
-        }
-        sender?.sendRaw(neutral)
+        sender?.sendRaw(GamepadReportBuilder.neutralReport())
     }
 
     companion object {

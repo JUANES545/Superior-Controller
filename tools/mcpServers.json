@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "superior-controller": {
+      "command": "python",
+      "args": ["-I", "C:\\Tools\\superior-controller-mcp\\superior.py", "--stdio"]
+    }
+  }
+}

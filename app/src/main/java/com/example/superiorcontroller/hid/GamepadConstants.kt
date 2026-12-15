@@ -1,5 +1,7 @@
 package com.example.superiorcontroller.hid
 
+import kotlin.math.roundToInt
+
 /**
  * Button bitmask values (bits 0–10 map to HID Buttons 1–11).
  * LT/RT are analog triggers (Z / Rz axes), not buttons.
@@ -48,6 +50,11 @@ object AxisDefaults {
     const val CENTER = 128
     const val MIN = 0
     const val MAX = 255
+
+    fun encode(value: Float): Int {
+        val travel = if (value < 0f) CENTER else MAX - CENTER
+        return CENTER + (value.coerceIn(-1f, 1f) * travel).roundToInt()
+    }
 }
 
 object TriggerDefaults {

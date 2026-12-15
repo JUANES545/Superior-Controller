@@ -1,0 +1,5 @@
+<resources>
+    <string name="adb_consent">Any computer Android authorizes for ADB, not just this one, can use the controller over USB, read device names, change settings and manage or delete recordings. Command log and latency start on by default, including access to recent Xbox BLE inputs. You can turn either off. The app remembers both choices. This grants no general phone access and does not change Android security.</string>
+    <string name="adb_logging_desc">Keep the last 50 command names in memory. Pausing ADB control or turning this off clears the log. The app remembers your choice.</string>
+    <string name="adb_timing_desc">Share phone timings and the last 128 live Xbox BLE inputs over ADB. Pausing ADB control or turning this off clears the data. The app remembers your choice. This does not measure PC arrival.</string>
+</resources>

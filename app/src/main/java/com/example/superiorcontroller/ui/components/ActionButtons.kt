@@ -1,5 +1,6 @@
 package com.example.superiorcontroller.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -58,19 +59,19 @@ fun ActionButtons(
                 Modifier.offset(x = spacing),
                 hwPressed = (hwButtons and GamepadButtons.B) != 0)
         } else {
-            GamepadFaceButton("Y", Color(0xFFFFEB3B), Color.Black, buttonSize,
+            GamepadFaceButton("Y", Color(0xFFFFD453), Color.Black, buttonSize,
                 { onPress(GamepadButtons.Y) }, { onRelease(GamepadButtons.Y) },
                 Modifier.offset(y = -spacing),
                 hwPressed = (hwButtons and GamepadButtons.Y) != 0)
-            GamepadFaceButton("A", Color(0xFF4CAF50), Color.White, buttonSize,
+            GamepadFaceButton("A", KeyActive, Color.White, buttonSize,
                 { onPress(GamepadButtons.A) }, { onRelease(GamepadButtons.A) },
                 Modifier.offset(y = spacing),
                 hwPressed = (hwButtons and GamepadButtons.A) != 0)
-            GamepadFaceButton("X", Color(0xFF2196F3), Color.White, buttonSize,
+            GamepadFaceButton("X", Color(0xFF65BEFF), Color.White, buttonSize,
                 { onPress(GamepadButtons.X) }, { onRelease(GamepadButtons.X) },
                 Modifier.offset(x = -spacing),
                 hwPressed = (hwButtons and GamepadButtons.X) != 0)
-            GamepadFaceButton("B", Color(0xFFF44336), Color.White, buttonSize,
+            GamepadFaceButton("B", Color(0xFFFF7476), Color.White, buttonSize,
                 { onPress(GamepadButtons.B) }, { onRelease(GamepadButtons.B) },
                 Modifier.offset(x = spacing),
                 hwPressed = (hwButtons and GamepadButtons.B) != 0)
@@ -92,6 +93,7 @@ fun GamepadFaceButton(
     val context = LocalContext.current
     var pressed by remember { mutableStateOf(false) }
     val isActive = pressed || hwPressed
+    val xbox = LocalXboxControls.current
 
     Surface(
         modifier = modifier
@@ -103,18 +105,22 @@ fun GamepadFaceButton(
                     ButtonHaptics.performClick(context, label)
                     ButtonSoundPlayer.playClick(label)
                     onPress()
-                    waitForUpOrCancellation()?.consume()
-                    pressed = false
-                    onRelease()
+                    try {
+                        waitForUpOrCancellation()?.consume()
+                    } finally {
+                        pressed = false
+                        onRelease()
+                    }
                 }
             },
         shape = CircleShape,
-        color = if (isActive) color.copy(alpha = 0.6f) else color,
+        color = if (xbox) (if (isActive) color else KeyCap) else if (isActive) color.copy(alpha = 0.6f) else color,
+        border = if (xbox) BorderStroke(2.dp, if (isActive) KeyInk else color.copy(alpha = 0.65f)) else null,
         shadowElevation = if (isActive) 1.dp else 6.dp,
-        contentColor = textColor
+        contentColor = if (xbox) (if (isActive) Color.Black else color) else textColor
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Text(text = label, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(text = label, fontWeight = FontWeight.Bold, fontSize = if (xbox) 22.sp else 15.sp)
         }
     }
 }

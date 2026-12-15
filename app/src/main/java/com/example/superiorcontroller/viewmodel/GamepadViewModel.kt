@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.superiorcontroller.bluetooth.BluetoothHidManager
 import com.example.superiorcontroller.bluetooth.KnownDevice
 import com.example.superiorcontroller.bluetooth.KnownDevicesRepository
+import com.example.superiorcontroller.control.ControlSession
 import com.example.superiorcontroller.hid.AxisDefaults
 import com.example.superiorcontroller.hid.GamepadButtons
 import com.example.superiorcontroller.hid.GamepadReportBuilder
@@ -39,8 +40,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -51,11 +55,32 @@ import java.util.UUID
 
 enum class HwConnectionType { NONE, USB, BLUETOOTH }
 
+internal fun activePlaybackProgress(
+    hid: StateFlow<PlaybackProgress>,
+    legacy: StateFlow<PlaybackProgress>
+) = combine(hid, legacy) { raw, events ->
+    if (raw.status != PlaybackStatus.IDLE) raw else events
+}
+
 class GamepadViewModel(application: Application) : AndroidViewModel(application) {
 
     // ── Gamepad state ───────────────────────────────────────────────────
 
     private val _gamepadState = MutableStateFlow(GamepadState())
+    private var batchingInput = false
+
+    internal fun applyInput(block: () -> Unit): Boolean {
+        batchingInput = true
+        try {
+            block()
+        } finally {
+            batchingInput = false
+        }
+        val report = GamepadReportBuilder.buildReport(_gamepadState.value, isPsProfile)
+        val accepted = hidManager.sendReport(report, force = true)
+        _reportsSent.value = hidManager.sendCount
+        return accepted
+    }
     val gamepadState: StateFlow<GamepadState> = _gamepadState.asStateFlow()
 
     private val _bluetoothAvailable = MutableStateFlow(false)
@@ -188,13 +213,6 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     private val _recordings = MutableStateFlow<List<RecordingMeta>>(emptyList())
     val recordings: StateFlow<List<RecordingMeta>> = _recordings.asStateFlow()
 
-    val playbackProgress: StateFlow<PlaybackProgress>
-        get() {
-            val hidProg = hidPlaybackEngine.progress.value
-            return if (hidProg.status != PlaybackStatus.IDLE) hidPlaybackEngine.progress
-            else playbackEngine.progress
-        }
-
     private val _hidRecordings = MutableStateFlow<List<HidRecordingMeta>>(emptyList())
     val hidRecordings: StateFlow<List<HidRecordingMeta>> = _hidRecordings.asStateFlow()
 
@@ -203,17 +221,26 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 
     private val settingsRepo = SettingsRepository(application.applicationContext)
+    val rootDiagnostics = settingsRepo.rootDiagnostics
+    fun setRootDiagnostics(enabled: Boolean) = settingsRepo.setRootDiagnostics(enabled)
     private val knownDevicesRepo = KnownDevicesRepository(application.applicationContext)
     val hidManager = BluetoothHidManager(application.applicationContext)
+    val bleStage = hidManager.bleStage.asStateFlow()
     private val hwManager = HardwareGamepadManager(application.applicationContext)
 
     private val recorder = InputRecorder()
     private val playbackEngine = PlaybackEngine()
     private val hidReportRecorder = HidReportRecorder()
     private val hidPlaybackEngine = HidReportPlaybackEngine()
+    val playbackProgress = activePlaybackProgress(hidPlaybackEngine.progress, playbackEngine.progress)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PlaybackProgress())
     private val recordingRepo = RecordingRepository(application.applicationContext)
 
     private var recordingTimerJob: Job? = null
+    private var playbackLoad: Job? = null
+    internal val control = ControlSession(this, viewModelScope)
+    internal val playbackBusy get() = isAnyPlaybackRunning()
+    internal val playbackStats get() = hidPlaybackEngine.stats.value
 
     // ── Lifecycle state (for diagnostic logging) ──────────────────────
     var currentLifecycleState: String = "INIT"
@@ -231,12 +258,20 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     @SuppressLint("MissingPermission")
     private val managerListener = object : BluetoothHidManager.Listener {
         override fun onProxyReady() {
+            if (hidManager.bleMode) _bluetoothAvailable.value = true
             _proxyReady.value = true
             addLog(
                 "PROXY_READY: acquired (NO auto-register — lazy mode). " +
                 "reg=${hidManager.isRegistered} | ${diagnosticState()}"
             )
         }
+        override fun onProxyLost() {
+            if (hidManager.bleMode) _bluetoothAvailable.value = false
+            _proxyReady.value = false
+            onRegistrationChanged(false)
+            onConnectionChanged(null, false)
+        }
+
         override fun onRegistrationChanged(registered: Boolean) {
             val prev = _isRegistered.value
             _isRegistered.value = registered
@@ -269,6 +304,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
                 "device=${device?.name}/${device?.address} lifecycle=$currentLifecycleState"
             )
             if (connected && device != null) {
+                control.hostConnected(device.address)
                 userDisconnected = false
                 val address = device.address ?: ""
                 val btName = device.name ?: address
@@ -278,15 +314,22 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
                     lastUsedAt = System.currentTimeMillis(),
                     lastProfile = _controllerProfile.value
                 )
-                viewModelScope.launch(Dispatchers.IO) {
-                    knownDevicesRepo.save(kd)
-                    val refreshed = knownDevicesRepo.loadAll()
+                viewModelScope.launch {
+                    val refreshed = withContext(Dispatchers.IO) {
+                        knownDevicesRepo.save(kd)
+                        knownDevicesRepo.loadAll()
+                    }
                     _knownDevices.value = refreshed
+                    if (_connectedHostAddress.value != address) return@launch
                     val saved = refreshed.find { it.address == address }
                     _connectedDeviceName.value = saved?.displayName ?: btName
+                    updateHidServiceNotification()
                 }
-                updateHidServiceNotification()
             } else {
+                control.onHostLost()
+                if (isAnyPlaybackRunning()) stopPlayback()
+                if (hidReportRecorder.isRecording) stopRecording()
+                if (hidManager.bleMode) _gamepadState.value = GamepadState()
                 _connectedDeviceName.value = null
                 if (!_isRegistered.value) {
                     stopHidService()
@@ -344,19 +387,15 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
         override fun onPlaybackReset() {
             _gamepadState.value = GamepadState()
             if (_isConnected.value) {
-                hidManager.sendReport(GamepadReportBuilder.neutralReport(isPsProfile), force = true)
+                hidManager.sendReport(GamepadReportBuilder.neutralReport(isPsProfile), force = true, live = false)
             }
             addLog("PB_RESET: neutral")
         }
         override fun onPlaybackApplySnapshot(snapshot: GamepadSnapshot) {
-            val lx = ((snapshot.leftX + 1f) / 2f * AxisDefaults.MAX).toInt()
-                .coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
-            val ly = ((snapshot.leftY + 1f) / 2f * AxisDefaults.MAX).toInt()
-                .coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
-            val rx = ((snapshot.rightX + 1f) / 2f * AxisDefaults.MAX).toInt()
-                .coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
-            val ry = ((snapshot.rightY + 1f) / 2f * AxisDefaults.MAX).toInt()
-                .coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
+            val lx = AxisDefaults.encode(snapshot.leftX)
+            val ly = AxisDefaults.encode(snapshot.leftY)
+            val rx = AxisDefaults.encode(snapshot.rightX)
+            val ry = AxisDefaults.encode(snapshot.rightY)
             val lt = (snapshot.leftTrigger * TriggerDefaults.MAX).toInt()
                 .coerceIn(TriggerDefaults.REST, TriggerDefaults.MAX)
             val rt = (snapshot.rightTrigger * TriggerDefaults.MAX).toInt()
@@ -370,7 +409,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
             )
             if (_isConnected.value) {
                 hidManager.sendReport(
-                    GamepadReportBuilder.buildReport(_gamepadState.value, isPsProfile), force = true
+                    GamepadReportBuilder.buildReport(_gamepadState.value, isPsProfile), force = true, live = false
                 )
             }
             addLog("PB_SNAPSHOT: applied")
@@ -381,7 +420,12 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
         override fun onPlaybackRightAxis(x: Float, y: Float) { setRightAxis(x, y, fromPlayback = true) }
         override fun onPlaybackLeftTrigger(value: Float) { setLeftTrigger(value, fromPlayback = true) }
         override fun onPlaybackRightTrigger(value: Float) { setRightTrigger(value, fromPlayback = true) }
-        override fun onPlaybackComplete() { addLog("PLAYBACK_COMPLETE") }
+        override fun onPlaybackComplete() {
+            viewModelScope.launch {
+                control.playbackEnded()
+                addLog("PLAYBACK_COMPLETE")
+            }
+        }
         override fun onPlaybackLog(message: String) { addLog(message) }
     }
 
@@ -398,6 +442,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
         }
         hidPlaybackEngine.completionListener = HidReportPlaybackEngine.CompletionListener {
             viewModelScope.launch(Dispatchers.Main) {
+                control.playbackEnded()
                 val s = hidPlaybackEngine.stats.value
                 addLog("HID_PLAYBACK_COMPLETE: ${s.summary()}")
                 _gamepadState.value = GamepadState()
@@ -409,13 +454,23 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
         _knownDevices.value = knownDevicesRepo.loadAll()
 
-        addLog("Mode: 11btn+2trig | report=${HidDescriptor.REPORT_SIZE}B | throttle=${BluetoothHidManager.MIN_INTERVAL_MS}ms")
+        addLog("Mode: 11btn+2trig | report=${HidDescriptor.REPORT_SIZE}B | classic throttle=${BluetoothHidManager.MIN_INTERVAL_MS}ms")
 
         viewModelScope.launch {
             settingsRepo.controllerProfile.collect { profile ->
                 val prev = _controllerProfile.value
                 _controllerProfile.value = profile
-                if (prev != profile && _isRegistered.value) {
+                val useBle = profile == SettingsRepository.PROFILE_XBOX_BLE
+                if (hidManager.bleMode != useBle) {
+                    control.cancel()
+                    pendingConnectAfterRegister = null
+                    dismissBtWarning()
+                    _profileSuggestion.value = null
+                    val restart = hidManager.isBluetoothAvailable()
+                    hidManager.selectTransport(useBle)
+                    _proxyReady.value = false
+                    if (restart) initializeBluetooth()
+                } else if (prev != profile && _isRegistered.value) {
                     addLog("PROFILE_CHANGE: $prev → $profile, re-registering HID")
                     hidManager.unregisterApp()
                     hidManager.registerApp(reason = "PROFILE_CHANGE", profile = profile)
@@ -581,17 +636,18 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     // ── Lifecycle / Connection management ───────────────────────────────
 
-    fun initializeBluetooth() {
+    fun initializeBluetooth(): Boolean {
         addLog("INIT_BT: called lifecycle=$currentLifecycleState")
         val result = hidManager.initialize(reason = "APP_INIT")
         _bluetoothAvailable.value = hidManager.isBluetoothAvailable() && hidManager.isBluetoothEnabled()
         if (!result) addLog("INIT_BT_FAIL: initialization failed | ${diagnosticState()}")
+        return result
     }
 
-    fun registerHidApp() {
-        if (!hidManager.isProxyReady()) { addLog("MANUAL_REGISTER_FAIL: proxy not ready"); return }
+    fun registerHidApp(): Boolean {
+        if (!hidManager.isProxyReady()) { addLog("MANUAL_REGISTER_FAIL: proxy not ready"); return false }
         addLog("MANUAL_REGISTER: user requested (hw=${_hwConnected.value}) | ${diagnosticState()}")
-        hidManager.registerApp(reason = "USER_MANUAL_REGISTER", profile = _controllerProfile.value)
+        return hidManager.registerApp(reason = "USER_MANUAL_REGISTER", profile = _controllerProfile.value)
     }
 
     fun unregisterHidApp() {
@@ -607,6 +663,10 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     fun disconnectFromHost() {
         userDisconnected = true
+        if (hidManager.bleMode && _isConnected.value) {
+            if (isAnyPlaybackRunning()) stopPlayback()
+            sendNeutralReport()
+        }
         addLog("USER_DISCONNECT: requested | ${diagnosticState()}")
         hidManager.disconnect(reason = "USER_DISCONNECT")
     }
@@ -627,6 +687,10 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     fun switchToDevice(address: String) {
         userDisconnected = false
         if (!hidManager.isProxyReady()) { addLog("SWITCH_FAIL: proxy not ready"); return }
+        if (hidManager.bleMode) {
+            if (!hidManager.startBle(address)) addLog("BLE: paired host required")
+            return
+        }
 
         if (!hidManager.isRegistered && _hwConnectionType.value == HwConnectionType.BLUETOOTH) {
             addLog("BT_WARNING: hw controller is Bluetooth, showing warning before HID registration")
@@ -637,7 +701,8 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
         val known = _knownDevices.value.find { it.address == address }
         val savedProfile = known?.lastProfile.orEmpty()
-        if (savedProfile.isNotBlank() && savedProfile != _controllerProfile.value) {
+        if (savedProfile.isNotBlank() && savedProfile != SettingsRepository.PROFILE_XBOX_BLE &&
+            savedProfile != _controllerProfile.value) {
             _profileSuggestion.value = ProfileSuggestion(
                 address = address,
                 deviceName = known?.displayName ?: address,
@@ -647,6 +712,13 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
         }
 
         proceedWithConnection(address)
+    }
+
+    internal fun cancelPendingConnection(address: String) {
+        if (pendingConnectAfterRegister == address) pendingConnectAfterRegister = null
+        if (pendingDeviceAfterWarning == address) dismissBtWarning()
+        if (_profileSuggestion.value?.address == address) _profileSuggestion.value = null
+        hidManager.cancelSwitch(address)
     }
 
     fun acceptProfileSuggestion() {
@@ -691,6 +763,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun recoverConnection() {
+        if (hidManager.bleMode) hidManager.syncBleRadio()
         val btAvailable = hidManager.isBluetoothAvailable() && hidManager.isBluetoothEnabled()
         val prevBt = _bluetoothAvailable.value
         val prevProxy = _proxyReady.value
@@ -708,6 +781,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
             "hw=${_hwConnected.value} svc=$hidServiceRunning | mgr: ${hidManager.stateSnapshot()}"
         )
 
+        if (hidManager.bleMode && !btAvailable) return
         if (!btAvailable || !hidManager.isProxyReady()) {
             addLog("RECOVER_ACTION: reinitializing proxy (reason=ACTIVITY_RESUME_NO_PROXY)")
             hidManager.initialize(reason = "ACTIVITY_RESUME_NO_PROXY")
@@ -744,11 +818,8 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
             _gamepadState.value = state.withButtonPressed(button)
         }
 
-        val s = _gamepadState.value
-        val name = buttonName(button)
-        val report = GamepadReportBuilder.buildReport(s, isPsProfile)
-        addLog("${tag}▶ PRESS $name mask=0x${"%04X".format(s.buttons)} ${GamepadReportBuilder.describeBytes(s)} hex=[${GamepadReportBuilder.toHexString(report)}]")
-        sendForced("${tag}PRESS $name")
+        if (batchingInput) return
+        sendForced("${tag}PRESS ${buttonName(button)}")
     }
 
     fun releaseButton(button: Int, tag: String = "", hwEventTimeMs: Long = 0L) {
@@ -764,10 +835,8 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
             _gamepadState.value = state.withButtonReleased(button)
         }
 
-        val s = _gamepadState.value
-        val name = buttonName(button)
-        addLog("${tag}■ RELEASE $name mask=0x${"%04X".format(s.buttons)} hex=[${GamepadReportBuilder.toHexString(GamepadReportBuilder.buildReport(s, isPsProfile))}]")
-        sendForced("${tag}RELEASE $name")
+        if (batchingInput) return
+        sendForced("${tag}RELEASE ${buttonName(button)}")
     }
 
     private fun buttonName(button: Int): String = when (button) {
@@ -820,11 +889,10 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     fun setLeftAxis(normalizedX: Float, normalizedY: Float, hwEventTimeMs: Long = 0L, fromPlayback: Boolean = false) {
         if (isAnyPlaybackPlaying && !fromPlayback) return
-        val (qx, qy) = if (shouldQuantize && !fromPlayback)
-            InputQuantizer.quantizeStick(normalizedX, normalizedY, _assistLeftMode.value)
-        else normalizedX to normalizedY
+        if (fromPlayback || !shouldQuantize) return applyLeftAxis(normalizedX, normalizedY, fromPlayback)
+        val (qx, qy) = InputQuantizer.quantizeStick(normalizedX, normalizedY, _assistLeftMode.value)
 
-        if (shouldQuantize && !fromPlayback && temporalQuantizer.isActive
+        if (temporalQuantizer.isActive
             && temporalQuantizer.leftMode != com.example.superiorcontroller.input.TemporalQuantizer.MODE_FREE) {
             temporalQuantizer.feedLeft(qx, qy)
             return
@@ -834,19 +902,18 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     private fun applyLeftAxis(qx: Float, qy: Float, fromPlayback: Boolean = false) {
         if (recorder.isRecording && !playbackEngine.isRunning) recorder.recordLeftAxis(qx, qy, 0L)
-        val x = ((qx + 1f) / 2f * AxisDefaults.MAX).toInt().coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
-        val y = ((qy + 1f) / 2f * AxisDefaults.MAX).toInt().coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
+        val x = AxisDefaults.encode(qx)
+        val y = AxisDefaults.encode(qy)
         _gamepadState.value = _gamepadState.value.withLeftAxis(x, y)
         if (fromPlayback) sendForced("[PB] L-Axis") else sendThrottled()
     }
 
     fun setRightAxis(normalizedX: Float, normalizedY: Float, hwEventTimeMs: Long = 0L, fromPlayback: Boolean = false) {
         if (isAnyPlaybackPlaying && !fromPlayback) return
-        val (qx, qy) = if (shouldQuantize && !fromPlayback)
-            InputQuantizer.quantizeStick(normalizedX, normalizedY, _assistRightMode.value)
-        else normalizedX to normalizedY
+        if (fromPlayback || !shouldQuantize) return applyRightAxis(normalizedX, normalizedY, fromPlayback)
+        val (qx, qy) = InputQuantizer.quantizeStick(normalizedX, normalizedY, _assistRightMode.value)
 
-        if (shouldQuantize && !fromPlayback && temporalQuantizer.isActive
+        if (temporalQuantizer.isActive
             && temporalQuantizer.rightMode != com.example.superiorcontroller.input.TemporalQuantizer.MODE_FREE) {
             temporalQuantizer.feedRight(qx, qy)
             return
@@ -856,8 +923,8 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     private fun applyRightAxis(qx: Float, qy: Float, fromPlayback: Boolean = false) {
         if (recorder.isRecording && !playbackEngine.isRunning) recorder.recordRightAxis(qx, qy, 0L)
-        val x = ((qx + 1f) / 2f * AxisDefaults.MAX).toInt().coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
-        val y = ((qy + 1f) / 2f * AxisDefaults.MAX).toInt().coerceIn(AxisDefaults.MIN, AxisDefaults.MAX)
+        val x = AxisDefaults.encode(qx)
+        val y = AxisDefaults.encode(qy)
         _gamepadState.value = _gamepadState.value.withRightAxis(x, y)
         if (fromPlayback) sendForced("[PB] R-Axis") else sendThrottled()
     }
@@ -890,7 +957,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun doStartRecording() {
-        if (hidReportRecorder.isRecording || !_isConnected.value) return
+        if (hidReportRecorder.isRecording || isAnyPlaybackRunning() || !_isConnected.value) return
         hidReportRecorder.start()
         hidManager.reportCaptureListener = { report, sendTimeNs ->
             hidReportRecorder.captureFrame(report, sendTimeNs)
@@ -917,6 +984,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     fun stopRecording() {
         if (!hidReportRecorder.isRecording) return
+        control.recordingEnded()
         temporalQuantizer.stop()
         hidManager.reportCaptureListener = null
         val frames = hidReportRecorder.stop()
@@ -929,7 +997,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        val durationMs = frames.last().relativeNs / 1_000_000L
+        val durationMs = hidReportRecorder.elapsedMs()
         val count = _hidRecordings.value.size + 1
         val id = UUID.randomUUID().toString()
         val data = HidRecordingData(
@@ -949,7 +1017,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun isAnyPlaybackRunning(): Boolean =
-        playbackEngine.isRunning || hidPlaybackEngine.isRunning
+        playbackLoad?.isActive == true || playbackEngine.isRunning || hidPlaybackEngine.isRunning
 
     private val isAnyPlaybackPlaying: Boolean
         get() = playbackEngine.isPlaying || hidPlaybackEngine.isPlaying
@@ -961,9 +1029,15 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
 
     fun playRecording(id: String) {
         if (hidReportRecorder.isRecording || isAnyPlaybackRunning()) return
-        viewModelScope.launch {
+        playbackLoad = viewModelScope.launch {
             val hidData = withContext(Dispatchers.IO) { recordingRepo.loadHid(id) }
             if (hidData != null) {
+                if ((hidData.profileUsed == SettingsRepository.PROFILE_XBOX_BLE || hidManager.bleMode) &&
+                    hidData.profileUsed != _controllerProfile.value) {
+                    addLog("PLAYBACK_FAIL: profile mismatch")
+                    control.playbackEnded("profile_mismatch")
+                    return@launch
+                }
                 hidPlaybackEngine.play(hidData)
                 val expectedSlots = hidData.durationMs / HidReportPlaybackEngine.SLOT_INTERVAL_MS + 1
                 addLog("HID_PLAYBACK_START: ${hidData.name} (${hidData.frameCount} raw → ${expectedSlots} slots@${HidReportPlaybackEngine.SLOT_INTERVAL_MS}ms, ${hidData.durationMs}ms)")
@@ -976,6 +1050,7 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             addLog("PLAYBACK_FAIL: recording $id not found")
+            control.playbackEnded("recording_unreadable")
         }
     }
 
@@ -1000,6 +1075,8 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun stopPlayback() {
+        control.playbackEnded()
+        playbackLoad?.cancel()
         if (hidPlaybackEngine.isRunning) {
             hidPlaybackEngine.stop()
             addLog("HID_PLAYBACK_STOP")
@@ -1090,29 +1167,32 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     // ── Report dispatch ─────────────────────────────────────────────────
 
     private fun sendThrottled() {
-        if (!_isConnected.value) return
+        if (batchingInput || !_isConnected.value) return
         val report = GamepadReportBuilder.buildReport(_gamepadState.value, isPsProfile)
         val sent = hidManager.sendReport(report, force = false)
         if (sent) _reportsSent.value = hidManager.sendCount
     }
 
     private fun sendForced(context: String) {
+        if (batchingInput) return
         if (!_isConnected.value) {
-            addLog("  -- NOT CONNECTED ($context)")
+            if (_debugLogVisible.value) addLog("  -- NOT CONNECTED ($context)")
             return
         }
         val report = GamepadReportBuilder.buildReport(_gamepadState.value, isPsProfile)
-        val sent = hidManager.sendReport(report, force = true)
+        val sent = hidManager.sendReport(report, force = true, live = !context.startsWith("[PB]"))
         _reportsSent.value = hidManager.sendCount
         if (sent) {
-            addLog("  + SENT_FORCED #${hidManager.sendCount} ($context) [${hidManager.statsString()}]")
+            if (_debugLogVisible.value) addLog("  + SENT_FORCED #${hidManager.sendCount} ($context)")
         } else {
             addLog("  x SEND_FAILED ($context) hex=[${GamepadReportBuilder.toHexString(report)}]")
         }
     }
 
     fun sendNeutralReport() {
+        if (temporalQuantizer.isActive) temporalQuantizer.start()
         _gamepadState.value = _gamepadState.value.neutral()
+        if (batchingInput) return
         val report = GamepadReportBuilder.neutralReport(isPsProfile)
         addLog("NEUTRAL hex=[${GamepadReportBuilder.toHexString(report)}] | ${hidManager.statsString()}")
         if (!_isConnected.value) { addLog("Not connected"); return }
@@ -1142,8 +1222,16 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     fun clearLog() { _logMessages.value = emptyList() }
 
     fun setControllerProfile(profile: String) {
+        if (_controllerProfile.value == profile) return
+        val transportChange = hidManager.bleMode || profile == SettingsRepository.PROFILE_XBOX_BLE
+        if (transportChange) {
+            if (isAnyPlaybackRunning()) stopPlayback()
+            if (hidReportRecorder.isRecording) stopRecording()
+            if (_isConnected.value) sendNeutralReport()
+        }
         viewModelScope.launch {
             settingsRepo.setControllerProfile(profile)
+            if (transportChange) return@launch
             _connectedHostAddress.value?.let { addr ->
                 withContext(Dispatchers.IO) { knownDevicesRepo.updateProfile(addr, profile) }
                 _knownDevices.value = withContext(Dispatchers.IO) { knownDevicesRepo.loadAll() }
@@ -1212,12 +1300,16 @@ class GamepadViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        control.close()
         addLog("VM_ON_CLEARED: | ${diagnosticState()}")
         super.onCleared()
+        hidPlaybackEngine.stop()
         playbackEngine.stop()
         hwManager.unregister()
         ButtonSoundPlayer.release()
         stopHidService()
+        hidManager.listener = null
+        hidManager.reportCaptureListener = null
         hidManager.cleanup(reason = "VIEWMODEL_CLEARED")
     }
 }

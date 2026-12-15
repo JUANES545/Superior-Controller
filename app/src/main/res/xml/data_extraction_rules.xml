@@ -5,15 +5,11 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="control_consent.xml"/>
+        <exclude domain="sharedpref" path="ble_subscriptions.xml"/>
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="control_consent.xml"/>
+        <exclude domain="sharedpref" path="ble_subscriptions.xml"/>
     </device-transfer>
-    -->
 </data-extraction-rules>

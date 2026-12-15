@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 class SettingsRepository(context: Context) {
@@ -21,6 +22,8 @@ class SettingsRepository(context: Context) {
     private val _triggerMode = MutableStateFlow(prefs.getString(Keys.TRIGGER_MODE, MODE_ANALOG) ?: MODE_ANALOG)
     private val _debugLogVisible = MutableStateFlow(prefs.getBoolean(Keys.DEBUG_LOG, false))
     private val _debugLogOverlay = MutableStateFlow(prefs.getBoolean(Keys.DEBUG_OVERLAY, false))
+    private val _rootDiagnostics = MutableStateFlow(prefs.getBoolean(Keys.ROOT_DIAGNOSTICS, false))
+    val rootDiagnostics = _rootDiagnostics.asStateFlow()
     private val _digitalRecording = MutableStateFlow(prefs.getBoolean(Keys.DIGITAL_RECORDING, false))
     private val _macroWarningSuppressed = MutableStateFlow(prefs.getBoolean(Keys.MACRO_WARNING_SUPPRESSED, false))
     private val _assistLeftMode = MutableStateFlow(prefs.getString(Keys.ASSIST_LEFT_MODE, ASSIST_8DIR) ?: ASSIST_8DIR)
@@ -99,6 +102,11 @@ class SettingsRepository(context: Context) {
         _debugLogOverlay.value = overlay
     }
 
+    fun setRootDiagnostics(enabled: Boolean) {
+        prefs.edit().putBoolean(Keys.ROOT_DIAGNOSTICS, enabled).apply()
+        _rootDiagnostics.value = enabled
+    }
+
     suspend fun setDigitalRecording(enabled: Boolean) {
         withContext(Dispatchers.IO) { prefs.edit().putBoolean(Keys.DIGITAL_RECORDING, enabled).apply() }
         _digitalRecording.value = enabled
@@ -149,6 +157,7 @@ class SettingsRepository(context: Context) {
         const val TRIGGER_MODE = "trigger_mode"
         const val DEBUG_LOG = "debug_log_visible"
         const val DEBUG_OVERLAY = "debug_log_overlay"
+        const val ROOT_DIAGNOSTICS = "root_diagnostics"
         const val DIGITAL_RECORDING = "digital_recording"
         const val MACRO_WARNING_SUPPRESSED = "macro_warning_suppressed"
         const val ASSIST_LEFT_MODE = "assist_left_mode"
@@ -163,6 +172,7 @@ class SettingsRepository(context: Context) {
         const val MODE_ANALOG = "analog"
         const val MODE_BUTTON = "button"
         const val PROFILE_XBOX = "xbox"
+        const val PROFILE_XBOX_BLE = "xbox_ble"
         const val PROFILE_PLAYSTATION = "playstation"
         const val ASSIST_8DIR = "8dir"
         const val ASSIST_4DIR = "4dir"

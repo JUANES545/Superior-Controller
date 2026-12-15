@@ -1,5 +1,6 @@
 package com.example.superiorcontroller.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.example.superiorcontroller.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,16 +45,21 @@ fun DPad(
         modifier = modifier.size(btnWidth + offset * 2),
         contentAlignment = Alignment.Center
     ) {
-        DPadButton("▲", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_UP) },
+        if (LocalXboxControls.current) Canvas(Modifier.fillMaxSize()) {
+            drawCircle(KeyRim, size.minDimension * 0.49f)
+            drawCircle(KeyCap, size.minDimension * 0.48f)
+            drawCircle(KeyRim, size.minDimension * 0.09f)
+        }
+        DPadButton(GamepadButtons.DPAD_UP, "▲", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_UP) },
             { onRelease(GamepadButtons.DPAD_UP) }, Modifier.offset(y = -offset),
             hwPressed = (hwButtons and GamepadButtons.DPAD_UP) != 0)
-        DPadButton("▼", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_DOWN) },
+        DPadButton(GamepadButtons.DPAD_DOWN, "▼", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_DOWN) },
             { onRelease(GamepadButtons.DPAD_DOWN) }, Modifier.offset(y = offset),
             hwPressed = (hwButtons and GamepadButtons.DPAD_DOWN) != 0)
-        DPadButton("◄", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_LEFT) },
+        DPadButton(GamepadButtons.DPAD_LEFT, "◄", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_LEFT) },
             { onRelease(GamepadButtons.DPAD_LEFT) }, Modifier.offset(x = -offset),
             hwPressed = (hwButtons and GamepadButtons.DPAD_LEFT) != 0)
-        DPadButton("►", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_RIGHT) },
+        DPadButton(GamepadButtons.DPAD_RIGHT, "►", btnWidth, btnHeight, { onPress(GamepadButtons.DPAD_RIGHT) },
             { onRelease(GamepadButtons.DPAD_RIGHT) }, Modifier.offset(x = offset),
             hwPressed = (hwButtons and GamepadButtons.DPAD_RIGHT) != 0)
     }
@@ -59,6 +67,7 @@ fun DPad(
 
 @Composable
 private fun DPadButton(
+    direction: Int,
     label: String,
     width: Dp,
     height: Dp,
@@ -70,6 +79,7 @@ private fun DPadButton(
     val context = LocalContext.current
     var pressed by remember { mutableStateOf(false) }
     val isActive = pressed || hwPressed
+    val xbox = LocalXboxControls.current
 
     Surface(
         modifier = modifier
@@ -81,17 +91,29 @@ private fun DPadButton(
                     ButtonHaptics.performClick(context, label)
                     ButtonSoundPlayer.playClick(label)
                     onPress()
-                    waitForUpOrCancellation()?.consume()
-                    pressed = false
-                    onRelease()
+                    try {
+                        waitForUpOrCancellation()?.consume()
+                    } finally {
+                        pressed = false
+                        onRelease()
+                    }
                 }
             },
         shape = RoundedCornerShape(8.dp),
-        color = if (isActive) DPAD_COLOR.copy(alpha = 0.6f) else DPAD_COLOR,
-        shadowElevation = if (isActive) 1.dp else 4.dp
+        color = if (xbox) (if (isActive) KeyActive else Color.Transparent)
+            else if (isActive) DPAD_COLOR.copy(alpha = 0.6f) else DPAD_COLOR,
+        shadowElevation = if (xbox) 0.dp else if (isActive) 1.dp else 4.dp
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            if (xbox) {
+                val name = when (direction) {
+                    GamepadButtons.DPAD_UP -> R.string.pad_up
+                    GamepadButtons.DPAD_DOWN -> R.string.pad_down
+                    GamepadButtons.DPAD_LEFT -> R.string.pad_left
+                    else -> R.string.pad_right
+                }
+                ControllerGlyph(direction, stringResource(name), isActive)
+            } else Text(text = label, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.example.superiorcontroller
 
 import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -21,10 +23,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import com.example.superiorcontroller.ui.GamepadScreen
 import com.example.superiorcontroller.ui.OnboardingScreen
 import com.example.superiorcontroller.ui.theme.SuperiorControllerTheme
@@ -33,7 +35,13 @@ import com.example.superiorcontroller.viewmodel.GamepadViewModel
 class MainActivity : ComponentActivity() {
 
     private val gamepadViewModel: GamepadViewModel by viewModels()
-    private var hasResumedOnce = false
+    private val discoverable = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    private var permissionsGranted by mutableStateOf(false)
+
+    private fun requestDiscovery() {
+        discoverable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE)
+            .putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300))
+    }
 
     private fun logLifecycle(event: String) {
         val state = gamepadViewModel.diagnosticState()
@@ -53,13 +61,13 @@ class MainActivity : ComponentActivity() {
                 if (!onboardingDone) {
                     OnboardingScreen(onFinished = { gamepadViewModel.completeOnboarding() })
                 } else {
-                    var permissionsGranted by remember { mutableStateOf(hasBluetoothPermissions()) }
-
                     val permissionLauncher = rememberLauncherForActivityResult(
                         ActivityResultContracts.RequestMultiplePermissions()
-                    ) { results ->
-                        permissionsGranted = results.values.all { it }
-                        if (permissionsGranted) gamepadViewModel.initializeBluetooth()
+                    ) {
+                        // While paused, onResume handles the result and returns from system settings.
+                        if (lifecycle.currentState == Lifecycle.State.RESUMED) {
+                            permissionsGranted = hasBluetoothPermissions()
+                        }
                     }
 
                     LaunchedEffect(permissionsGranted) {
@@ -70,6 +78,7 @@ class MainActivity : ComponentActivity() {
                         GamepadScreen(
                             viewModel = gamepadViewModel,
                             permissionsGranted = permissionsGranted,
+                            onMakeDiscoverable = ::requestDiscovery,
                             onRequestPermissions = { permissionLauncher.launch(bluetoothPermissions()) },
                             modifier = Modifier.padding(innerPadding)
                         )
@@ -88,14 +97,19 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         gamepadViewModel.currentLifecycleState = "RESUMED"
-        logLifecycle("onResume (hasResumedOnce=$hasResumedOnce)")
-        if (hasResumedOnce && hasBluetoothPermissions()) {
+        gamepadViewModel.hidManager.foreground = true
+        gamepadViewModel.control.requestDiscovery = ::requestDiscovery
+        val alreadyGranted = permissionsGranted
+        permissionsGranted = hasBluetoothPermissions()
+        logLifecycle("onResume")
+        if (alreadyGranted && permissionsGranted && gamepadViewModel.onboardingCompleted.value) {
             gamepadViewModel.recoverConnection()
         }
-        hasResumedOnce = true
     }
 
     override fun onPause() {
+        gamepadViewModel.hidManager.foreground = false
+        gamepadViewModel.control.requestDiscovery = null
         gamepadViewModel.currentLifecycleState = "PAUSED"
         logLifecycle("onPause")
         super.onPause()
@@ -153,8 +167,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 arrayOf(
                     Manifest.permission.BLUETOOTH_CONNECT,
-                    Manifest.permission.BLUETOOTH_ADVERTISE,
-                    Manifest.permission.BLUETOOTH_SCAN
+                    Manifest.permission.BLUETOOTH_ADVERTISE
                 )
             } else {
                 arrayOf(

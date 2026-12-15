@@ -24,27 +24,18 @@ class HidForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            else -> {
-                val hostName = intent?.getStringExtra(EXTRA_HOST_NAME)
-                val registered = intent?.getBooleanExtra(EXTRA_REGISTERED, false) ?: false
-                val notification = buildNotification(hostName, registered)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(
-                        NOTIFICATION_ID, notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-            }
+        val hostName = intent?.getStringExtra(EXTRA_HOST_NAME)
+        val registered = intent?.getBooleanExtra(EXTRA_REGISTERED, false) ?: false
+        val notification = buildNotification(hostName, registered)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun createNotificationChannel() {
@@ -87,7 +78,6 @@ class HidForegroundService : Service() {
     companion object {
         const val CHANNEL_ID = "hid_service"
         const val NOTIFICATION_ID = 1
-        const val ACTION_STOP = "com.example.superiorcontroller.STOP_HID"
         const val EXTRA_HOST_NAME = "host_name"
         const val EXTRA_REGISTERED = "registered"
 
@@ -104,10 +94,7 @@ class HidForegroundService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, HidForegroundService::class.java).apply {
-                action = ACTION_STOP
-            }
-            context.startService(intent)
+            context.stopService(Intent(context, HidForegroundService::class.java))
         }
     }
 }

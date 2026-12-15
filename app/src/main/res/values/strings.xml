@@ -66,6 +66,12 @@
     <string name="label_back">BACK</string>
     <string name="label_start">START</string>
     <string name="label_left_stick">L</string>
+    <string name="pad_view">View (Back)</string>
+    <string name="pad_menu">Menu (Start)</string>
+    <string name="pad_up">D-pad up</string>
+    <string name="pad_down">D-pad down</string>
+    <string name="pad_left">D-pad left</string>
+    <string name="pad_right">D-pad right</string>
     <string name="label_right_stick">R</string>
     <string name="label_home">Home</string>
 
@@ -75,6 +81,24 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_profile_title">Controller profile</string>
+    <string name="ble_title">Xbox Bluetooth</string>
+    <string name="ble_description">Use BLE HID instead of Classic. XInput support depends on the Windows computer.</string>
+    <string name="ble_confirm">This stops the current session and switches to a Series-compatible BLE report format. Choose a paired computer, then connect from Windows. The phone keeps its Bluetooth name. No root required.</string>
+    <string name="ble_pick">Xbox BLE: choose a paired computer to start advertising.</string>
+    <string name="ble_no_hosts">No paired computers. Pair in Android Bluetooth settings first.</string>
+    <string name="ble_advertising">Xbox BLE: advertising. Connect from Windows.</string>
+    <string name="ble_waiting">Xbox BLE: waiting for input subscription.</string>
+    <string name="ble_subscribed">Xbox BLE: input notifications enabled.</string>
+    <string name="ble_starting">Xbox BLE: starting…</string>
+    <string name="ble_suspended">Xbox BLE: suspended by host.</string>
+    <string name="ble_error">Xbox BLE failed: %1$s</string>
+    <string name="ble_stop">Stop Xbox BLE</string>
+    <string name="ble_radio_off">Bluetooth is off. Xbox BLE will restart for the selected computer when you turn Bluetooth on.</string>
+    <string name="ble_restoring">Xbox BLE: restoring services for the selected computer…</string>
+    <string name="ble_disconnecting">Xbox BLE: disconnecting…</string>
+    <string name="ble_disconnected">Xbox BLE: disconnected. Select a device to resume.</string>
+    <string name="ble_paused">Xbox BLE paused. Android kept the link open. Select a device to resume.</string>
+    <string name="ble_reconnecting">Xbox BLE: waiting for the paired computer to reconnect.</string>
     <string name="settings_profile_desc">Changes HID descriptor and button labels</string>
     <string name="profile_change_title">Change controller profile?</string>
     <string name="profile_change_body">For the change to take effect correctly, it is recommended to \"Forget\" Superior Controller on the receiving device (PC, tablet, etc.) and pair again.\n\nSome games like Genshin Impact work better with the PlayStation profile.</string>
@@ -198,8 +222,28 @@
     <string name="about_model">Model</string>
     <string name="about_developer">Developer</string>
     <string name="about_developer_value">Superior Controller Team</string>
-    <string name="about_root_yes">Available</string>
-    <string name="about_root_no">Not available</string>
+    <string name="developer_options">Developer options</string>
+    <string name="adb_control">ADB control</string>
+    <string name="adb_description">Allow USB controller commands for 15 minutes or until you turn this off.</string>
+    <string name="adb_temporary">Temporary 15-minute permission. Turn this off and back on to change the duration.</string>
+    <string name="adb_remembered">Active with no time limit. Turn this off to revoke permission.</string>
+    <string name="adb_paused">Permission remembered. Control resumes with authorized USB, the phone unlocked and wireless debugging off. Turn this off to revoke permission.</string>
+    <string name="adb_unavailable">Connect a USB debugging cable, unlock the phone and turn off wireless debugging.</string>
+    <string name="adb_consent">Any computer Android authorizes for ADB, not just this one, can use the controller over USB, read device names, change app settings and manage or delete recordings. This option grants no general phone access and does not change Android security.</string>
+    <string name="adb_remember">Remember until I turn this off</string>
+    <string name="adb_remember_detail">Locking the screen or unplugging cancels actions. When you reconnect and unlock the phone, the controller accepts new commands without asking. Turn off ADB control to revoke permission.</string>
+    <string name="adb_allow_always">Allow without a time limit</string>
+    <string name="adb_allow">Allow for 15 minutes</string>
+    <string name="adb_logging">Command log</string>
+    <string name="adb_logging_desc">Keep the last 50 action names in memory until disabled.</string>
+    <string name="adb_timing">Command latency</string>
+    <string name="adb_timing_desc">Share phone timings and the last 128 live Xbox BLE inputs over ADB. Stored in memory until switched off. Does not measure PC arrival.</string>
+    <string name="root_diagnostics">Root diagnostics</string>
+    <string name="root_description">Check for signs of root without requesting privileges.</string>
+    <string name="root_checking">Checking for signs of root…</string>
+    <string name="root_found">Found signs of root. Access is unverified.</string>
+    <string name="root_not_found">No visible signs of root.</string>
+    <string name="root_unknown">Could not check for signs of root.</string>
 
     <!-- Foreground service notification -->
     <string name="notif_channel_name">HID Controller</string>

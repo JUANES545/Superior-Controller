@@ -5,6 +5,17 @@ All notable changes to Superior Controller will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-14
+
+### Added
+- Xbox Bluetooth, an optional BLE HID profile with paired-host selection, subscription recovery and phone vibration for supported rumble reports. Windows XInput recognition depends on the host.
+- Optional USB CLI and local MCP stdio server for Windows, macOS and Linux. Both discover commands and argument schemas from the installed Android app.
+- On-device ADB consent with a temporary or remembered grant, revocation, input leases and optional in-memory command and BLE timing diagnostics.
+
+### Changed
+- Xbox BLE requests high connection priority during active use. Continuous live analog updates share a 45 ms cadence, while button changes, marked reversals and releases bypass the wait. Raw playback and Classic HID keep their own timing.
+- Touch sticks react on first contact and track the original finger. The controller screen updates stick positions without redrawing unrelated controls for each movement.
+
 ## [1.8.0] - 2026-04-06
 
 ### Added
@@ -123,6 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MVVM architecture with StateFlow
 - README with project documentation and APK download link
 
+[1.9.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.5.0...v1.6.0

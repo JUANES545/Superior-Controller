@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,14 +41,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,12 +64,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import kotlin.math.roundToInt
 import com.example.superiorcontroller.R
+import com.example.superiorcontroller.control.ControlSession
+import com.example.superiorcontroller.settings.SettingsRepository
 import com.example.superiorcontroller.input.InputQuantizer
 import com.example.superiorcontroller.input.TemporalQuantizer
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(
+internal fun SettingsSheet(
+    control: ControlSession,
+    rootDiagnostics: Boolean,
+    onToggleRootDiagnostics: (Boolean) -> Unit,
     controllerProfile: String,
     hapticsEnabled: Boolean,
     hapticsIntensity: String,
@@ -149,6 +165,15 @@ fun SettingsSheet(
                 ) { Text("PlayStation") }
             }
 
+            val ble = controllerProfile == SettingsRepository.PROFILE_XBOX_BLE
+            SettingsToggle(
+                stringResource(R.string.ble_title), stringResource(R.string.ble_description), ble,
+                { selected ->
+                    if (selected) pendingProfile = SettingsRepository.PROFILE_XBOX_BLE
+                    else onProfileChange(SettingsRepository.PROFILE_XBOX)
+                }
+            )
+
             Spacer(Modifier.height(12.dp))
 
             SettingsToggleWithGearSimple(
@@ -209,6 +234,13 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(12.dp))
 
+            Text(
+                text = stringResource(R.string.developer_options),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.semantics { heading() }
+            )
+            RootDiagnosticsToggle(rootDiagnostics, onToggleRootDiagnostics)
+            AdbOptions(control)
             SettingsToggle(
                 title = stringResource(R.string.settings_debug_log_title),
                 description = stringResource(R.string.settings_debug_log_desc),
@@ -297,7 +329,21 @@ fun SettingsSheet(
     }
 
     pendingProfile?.let { newProfile ->
-        ProfileChangeDialog(
+        if (newProfile == SettingsRepository.PROFILE_XBOX_BLE) {
+            AlertDialog(
+                onDismissRequest = { pendingProfile = null },
+                title = { Text(stringResource(R.string.ble_title)) },
+                text = { Text(stringResource(R.string.ble_confirm)) },
+                confirmButton = {
+                    TextButton(onClick = { pendingProfile = null; onProfileChange(newProfile) }) {
+                        Text(stringResource(R.string.profile_change_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingProfile = null }) { Text(stringResource(android.R.string.cancel)) }
+                }
+            )
+        } else ProfileChangeDialog(
             onConfirm = { dontShowAgain ->
                 if (dontShowAgain) onProfileWarningSuppressed(true)
                 onProfileChange(newProfile)
@@ -594,7 +640,6 @@ private fun AboutDialog(onDismiss: () -> Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo?.longVersionCode?.toString() ?: "—"
         else pkgInfo?.versionCode?.toString() ?: "—"
     }
-    val isRooted = remember { checkRoot() }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -636,11 +681,6 @@ private fun AboutDialog(onDismiss: () -> Unit) {
 
                 AboutSectionTitle(stringResource(R.string.about_section_device))
                 Spacer(Modifier.height(6.dp))
-                AboutRow(
-                    label = "Root",
-                    value = if (isRooted) stringResource(R.string.about_root_yes) else stringResource(R.string.about_root_no),
-                    valueColor = if (isRooted) Color(0xFF4CAF50) else Color(0xFFEF5350)
-                )
                 AboutRow(stringResource(R.string.about_brand), Build.MANUFACTURER.replaceFirstChar { it.uppercase() })
                 AboutRow(stringResource(R.string.about_model), Build.MODEL)
                 AboutRow(stringResource(R.string.about_android), "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -857,16 +897,106 @@ private fun RecommendedBadge() {
     )
 }
 
+@Composable
+private fun AdbOptions(control: ControlSession) {
+    var confirm by remember { mutableStateOf(false) }
+    val enabled by control.enabled.collectAsState()
+    val remembered by control.remembered.collectAsState()
+    val logging by control.diagnostics.logging.collectAsState()
+    val timing by control.diagnostics.timing.collectAsState()
+    val unavailable by control.unavailable.collectAsState()
+    SettingsToggle(
+        stringResource(R.string.adb_control),
+        stringResource(when {
+            remembered && enabled -> R.string.adb_remembered
+            remembered -> R.string.adb_paused
+            enabled -> R.string.adb_temporary
+            unavailable -> R.string.adb_unavailable
+            else -> R.string.adb_description
+        }),
+        enabled || remembered, { if (it) confirm = true else control.disable() }
+    )
+    if (enabled) {
+        SettingsToggle(stringResource(R.string.adb_logging), stringResource(R.string.adb_logging_desc),
+            logging, control.diagnostics::setLogging)
+        SettingsToggle(stringResource(R.string.adb_timing), stringResource(R.string.adb_timing_desc),
+            timing, control.diagnostics::setTiming)
+    }
+    if (confirm) {
+        AdbConsentDialog(onDismiss = { confirm = false }) { persist ->
+            confirm = false
+            control.enable(persist)
+        }
+    }
+}
+
+@Composable
+internal fun AdbConsentDialog(onDismiss: () -> Unit, onAllow: (Boolean) -> Unit) {
+    var persist by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.adb_control)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.adb_consent))
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = persist, role = Role.Checkbox, onValueChange = { persist = it }),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(checked = persist, onCheckedChange = null)
+                    Text(stringResource(R.string.adb_remember), modifier = Modifier.padding(start = 8.dp))
+                }
+                if (persist) Text(stringResource(R.string.adb_remember_detail))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAllow(persist) }) {
+                Text(stringResource(if (persist) R.string.adb_allow_always else R.string.adb_allow))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        }
+    )
+}
+
+@Composable
+internal fun RootDiagnosticsToggle(
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+    check: () -> Boolean = ::checkRoot
+) {
+    val description = if (enabled) {
+        val result by produceState(initialValue = R.string.root_checking) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    if (check()) R.string.root_found else R.string.root_not_found
+                } catch (_: SecurityException) {
+                    R.string.root_unknown
+                }
+            }
+        }
+        result
+    } else R.string.root_description
+    SettingsToggle(
+        title = stringResource(R.string.root_diagnostics),
+        description = stringResource(description),
+        checked = enabled,
+        onCheckedChange = onChange,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    )
+}
+
 private fun checkRoot(): Boolean {
     val paths = arrayOf(
         "/system/app/Superuser.apk", "/sbin/su", "/system/bin/su",
         "/system/xbin/su", "/data/local/xbin/su", "/data/local/bin/su",
         "/system/sd/xbin/su", "/system/bin/failsafe/su", "/data/local/su"
     )
-    if (paths.any { java.io.File(it).exists() }) return true
-    return try {
-        Runtime.getRuntime().exec(arrayOf("which", "su")).inputStream.bufferedReader().readLine() != null
-    } catch (_: Exception) { false }
+    return paths.any { File(it).exists() } ||
+        System.getenv("PATH").orEmpty().split(File.pathSeparator)
+            .any { it.isNotEmpty() && File(it, "su").canExecute() }
 }
 
 @Composable
@@ -881,7 +1011,7 @@ private fun AboutSectionTitle(title: String) {
 }
 
 @Composable
-private fun AboutRow(label: String, value: String, valueColor: Color? = null) {
+private fun AboutRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -899,7 +1029,7 @@ private fun AboutRow(label: String, value: String, valueColor: Color? = null) {
             text = value,
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
-            color = valueColor ?: MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(0.6f)
         )
@@ -911,11 +1041,14 @@ private fun SettingsToggle(
     title: String,
     description: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -927,7 +1060,7 @@ private fun SettingsToggle(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

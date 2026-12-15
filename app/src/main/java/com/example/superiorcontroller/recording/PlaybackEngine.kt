@@ -49,7 +49,7 @@ class PlaybackEngine {
 
     @Suppress("unused")
     fun play(data: RecordingData, scope: CoroutineScope) {
-        stop()
+        check(!isRunning) { "Playback already running" }
         stopped.set(false)
         paused = false
         pausedAtNs = 0
@@ -96,9 +96,6 @@ class PlaybackEngine {
         stopped.set(true)
         paused = false
         playThread?.interrupt()
-        playThread?.join(500)
-        playThread = null
-        _progress.value = PlaybackProgress()
     }
 
     private fun runPlayback(data: RecordingData) {
@@ -133,10 +130,7 @@ class PlaybackEngine {
             val nowNs = System.nanoTime()
             if (nowNs - lastProgressNs >= PROGRESS_INTERVAL_NS) {
                 val elapsedMs = (nowNs - startNs - pauseAccumulatedNs) / NS_PER_MS
-                _progress.value = _progress.value.copy(
-                    currentMs = elapsedMs,
-                    status = PlaybackStatus.PLAYING
-                )
+                _progress.value = _progress.value.copy(currentMs = elapsedMs)
                 lastProgressNs = nowNs
             }
         }

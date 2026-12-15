@@ -227,7 +227,11 @@ private fun DeviceRow(
                 )
                 if (savedProfile.isNotBlank()) {
                     Spacer(Modifier.width(6.dp))
-                    val label = if (savedProfile == "playstation") "PS" else "Xbox"
+                    val label = when (savedProfile) {
+                        "playstation" -> "PS"
+                        "xbox_ble" -> "Xbox BLE"
+                        else -> "Xbox"
+                    }
                     val badgeColor = if (savedProfile == "playstation") Color(0xFF2196F3) else Color(0xFF4CAF50)
                     Text(
                         label,

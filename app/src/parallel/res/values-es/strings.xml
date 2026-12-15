@@ -1,0 +1,5 @@
+<resources>
+    <string name="adb_consent">Cualquier equipo que Android autorice por ADB, no solo el actual, podrá usar el mando por USB, leer nombres de dispositivos, cambiar ajustes y gestionar o borrar grabaciones. El registro y la latencia de comandos vienen activados y permiten consultar las entradas recientes de Xbox BLE. Puedes desactivar cada opción por separado. La app recuerda ambas preferencias. Esto no da acceso general al teléfono ni cambia la seguridad de Android.</string>
+    <string name="adb_logging_desc">Conserva en memoria los nombres de los últimos 50 comandos. Al pausar el control ADB o desactivar esta opción, se borra el registro. La app recuerda tu elección.</string>
+    <string name="adb_timing_desc">Comparte por ADB los tiempos del teléfono y las últimas 128 entradas Xbox BLE en vivo. Al pausar el control ADB o desactivar esta opción, se borran los datos. La app recuerda tu elección. No mide la llegada al PC.</string>
+</resources>

@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "superior-controller": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["-I", "/opt/superior-controller-mcp/superior.py", "--stdio"]
+    }
+  }
+}

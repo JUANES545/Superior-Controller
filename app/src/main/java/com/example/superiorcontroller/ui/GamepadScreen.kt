@@ -1,9 +1,5 @@
 package com.example.superiorcontroller.ui
 
-import android.bluetooth.BluetoothAdapter
-import android.content.Intent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -49,14 +45,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.window.Dialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +76,7 @@ import com.example.superiorcontroller.ui.components.DebugLog
 import com.example.superiorcontroller.ui.components.DeviceSelectorSheet
 import com.example.superiorcontroller.ui.components.GamepadTrigger
 import com.example.superiorcontroller.ui.components.MenuButtons
+import com.example.superiorcontroller.ui.components.LocalXboxControls
 import com.example.superiorcontroller.ui.components.PlaybackBar
 import com.example.superiorcontroller.ui.components.formatElapsed
 import com.example.superiorcontroller.ui.components.RecordingsSheet
@@ -92,21 +92,10 @@ fun GamepadScreen(
     viewModel: GamepadViewModel,
     permissionsGranted: Boolean,
     onRequestPermissions: () -> Unit,
+    onMakeDiscoverable: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val logMessages by viewModel.logMessages.collectAsState()
-
-    val discoverableLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { }
-
-    val onMakeDiscoverable: () -> Unit = {
-        discoverableLauncher.launch(
-            Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
-                putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
-            }
-        )
-    }
 
     val controllerProfile by viewModel.controllerProfile.collectAsState()
     val hapticsEnabled by viewModel.hapticsEnabled.collectAsState()
@@ -133,14 +122,12 @@ fun GamepadScreen(
     val onLeftTrigger: (Float) -> Unit = { viewModel.setLeftTrigger(it) }
     val onRightTrigger: (Float) -> Unit = { viewModel.setRightTrigger(it) }
 
-    val gs by viewModel.gamepadState.collectAsState()
-    val gsButtons = gs.buttons or gs.dpad
-    val gsLeftX = (gs.leftX - AxisDefaults.CENTER.toFloat()) / AxisDefaults.CENTER
-    val gsLeftY = (gs.leftY - AxisDefaults.CENTER.toFloat()) / AxisDefaults.CENTER
-    val gsRightX = (gs.rightX - AxisDefaults.CENTER.toFloat()) / AxisDefaults.CENTER
-    val gsRightY = (gs.rightY - AxisDefaults.CENTER.toFloat()) / AxisDefaults.CENTER
-    val gsLT = gs.leftTrigger.toFloat() / TriggerDefaults.MAX
-    val gsRT = gs.rightTrigger.toFloat() / TriggerDefaults.MAX
+    val state = viewModel.gamepadState.collectAsState()
+    val gsButtons by remember(state) { derivedStateOf { state.value.buttons or state.value.dpad } }
+    val gsLT by remember(state) { derivedStateOf { state.value.leftTrigger.toFloat() / TriggerDefaults.MAX } }
+    val gsRT by remember(state) { derivedStateOf { state.value.rightTrigger.toFloat() / TriggerDefaults.MAX } }
+    val leftStick by remember(state) { derivedStateOf { state.value.let { stickOffset(it.leftX, it.leftY) } } }
+    val rightStick by remember(state) { derivedStateOf { state.value.let { stickOffset(it.rightX, it.rightY) } } }
 
     val isRecording by viewModel.isRecording.collectAsState()
     val recordingElapsedMs by viewModel.recordingElapsedMs.collectAsState()
@@ -209,6 +196,7 @@ fun GamepadScreen(
             }
         }
 
+        CompositionLocalProvider(LocalXboxControls provides (controllerProfile != "playstation")) {
         if (isLandscape) {
             LandscapeLayout(
                 viewModel = viewModel,
@@ -225,8 +213,7 @@ fun GamepadScreen(
                 debugLogOverlay = debugLogOverlay,
                 psProfile = controllerProfile == "playstation",
                 gsButtons = gsButtons,
-                gsLeftX = gsLeftX, gsLeftY = gsLeftY,
-                gsRightX = gsRightX, gsRightY = gsRightY,
+                leftStick = { leftStick }, rightStick = { rightStick },
                 gsLT = gsLT, gsRT = gsRT
             )
         } else {
@@ -245,10 +232,11 @@ fun GamepadScreen(
                 debugLogOverlay = debugLogOverlay,
                 psProfile = controllerProfile == "playstation",
                 gsButtons = gsButtons,
-                gsLeftX = gsLeftX, gsLeftY = gsLeftY,
-                gsRightX = gsRightX, gsRightY = gsRightY,
+                leftStick = { leftStick }, rightStick = { rightStick },
                 gsLT = gsLT, gsRT = gsRT
             )
+        }
+
         }
 
         val pbActive = playbackProgress.status != PlaybackStatus.IDLE
@@ -394,7 +382,11 @@ fun GamepadScreen(
     }
 
     if (showSettings) {
+        val rootDiagnostics by viewModel.rootDiagnostics.collectAsState()
         SettingsSheet(
+            control = viewModel.control,
+            rootDiagnostics = rootDiagnostics,
+            onToggleRootDiagnostics = viewModel::setRootDiagnostics,
             controllerProfile = controllerProfile,
             hapticsEnabled = hapticsEnabled,
             hapticsIntensity = hapticsIntensity,
@@ -584,6 +576,11 @@ private fun MacroWarningDialog(
     }
 }
 
+private fun stickOffset(x: Int, y: Int): Offset {
+    val center = AxisDefaults.CENTER.toFloat()
+    return Offset((x - center) / center, (y - center) / center)
+}
+
 // ── Portrait ────────────────────────────────────────────────────────────
 
 @Composable
@@ -602,8 +599,7 @@ private fun PortraitLayout(
     debugLogOverlay: Boolean,
     psProfile: Boolean,
     gsButtons: Int,
-    gsLeftX: Float, gsLeftY: Float,
-    gsRightX: Float, gsRightY: Float,
+    leftStick: () -> Offset, rightStick: () -> Offset,
     gsLT: Float, gsRT: Float
 ) {
     val hwConnected by viewModel.hwConnected.collectAsState()
@@ -671,14 +667,14 @@ private fun PortraitLayout(
                 onAxisChanged = { x, y -> viewModel.setLeftAxis(x, y) },
                 size = 130.dp,
                 label = stringResource(R.string.label_left_stick),
-                hwX = gsLeftX, hwY = gsLeftY
+                hardware = leftStick
             )
             VirtualJoystick(
                 onAxisChanged = { x, y -> viewModel.setRightAxis(x, y) },
                 size = 130.dp,
                 label = stringResource(R.string.label_right_stick),
                 thumbColor = Color(0xFFFF9800),
-                hwX = gsRightX, hwY = gsRightY
+                hardware = rightStick
             )
         }
 
@@ -734,8 +730,7 @@ private fun LandscapeLayout(
     debugLogOverlay: Boolean,
     psProfile: Boolean,
     gsButtons: Int,
-    gsLeftX: Float, gsLeftY: Float,
-    gsRightX: Float, gsRightY: Float,
+    leftStick: () -> Offset, rightStick: () -> Offset,
     gsLT: Float, gsRT: Float
 ) {
     val overlayActive = debugLogVisible && debugLogOverlay
@@ -766,7 +761,7 @@ private fun LandscapeLayout(
                     onAxisChanged = { x, y -> viewModel.setLeftAxis(x, y) },
                     size = 130.dp,
                     label = stringResource(R.string.label_left_stick),
-                    hwX = gsLeftX, hwY = gsLeftY
+                    hardware = leftStick
                 )
                 Spacer(Modifier.width(4.dp))
                 ControlButton("L3", GamepadButtons.L3, Color(0xFF546E7A), onPress, onRelease,
@@ -877,7 +872,7 @@ private fun LandscapeLayout(
                     size = 130.dp,
                     label = stringResource(R.string.label_right_stick),
                     thumbColor = Color(0xFFFF9800),
-                    hwX = gsRightX, hwY = gsRightY
+                    hardware = rightStick
                 )
             }
         }
@@ -992,11 +987,12 @@ private fun StatusCard(
     val isConnected by viewModel.isConnected.collectAsState()
     val connectedDevice by viewModel.connectedDeviceName.collectAsState()
     val connectedAddress by viewModel.connectedHostAddress.collectAsState()
-    val reportsSent by viewModel.reportsSent.collectAsState()
     val knownDevices by viewModel.knownDevices.collectAsState()
     val bondedDevices by viewModel.bondedDeviceInfo.collectAsState()
 
-    var showDeviceSelector by remember { mutableStateOf(false) }
+    val profile by viewModel.controllerProfile.collectAsState()
+    val bleStage by viewModel.bleStage.collectAsState()
+    var showDeviceSelector by remember(permissionsGranted, profile) { mutableStateOf(false) }
 
     Surface(
         modifier = modifier,
@@ -1006,14 +1002,50 @@ private fun StatusCard(
     ) {
         when {
             !permissionsGranted -> PermissionsContent(onRequestPermissions, compact)
-            !bluetoothAvailable -> InitBtContent(viewModel, compact)
+            !bluetoothAvailable && bleStage != "radio_off" -> InitBtContent(viewModel, compact)
+            profile == "xbox_ble" -> {
+                val paused = bleStage == "disconnected" || bleStage == "paused"
+                val waiting = bleStage == "idle" || paused || bleStage.startsWith("error:")
+                val message = when (bleStage) {
+                    "idle" -> R.string.ble_pick
+                    "radio_off" -> R.string.ble_radio_off
+                    "restoring" -> R.string.ble_restoring
+                    "advertising" -> R.string.ble_advertising
+                    "disconnecting" -> R.string.ble_disconnecting
+                    "disconnected" -> R.string.ble_disconnected
+                    "paused" -> R.string.ble_paused
+                    "reconnecting" -> R.string.ble_reconnecting
+                    "waiting_for_cccd" -> R.string.ble_waiting
+                    "subscribed" -> R.string.ble_subscribed
+                    "suspended" -> R.string.ble_suspended
+                    else -> if (bleStage.contains("error")) R.string.ble_error else R.string.ble_starting
+                }
+                Column(Modifier.padding(8.dp)) {
+                    Text(stringResource(message, bleStage), style = MaterialTheme.typography.bodySmall)
+                    if (isConnected) {
+                        TextButton(onClick = viewModel::disconnectFromHost) {
+                            Text(stringResource(R.string.btn_disconnect))
+                        }
+                    }
+                    if (paused) {
+                        TextButton(onClick = viewModel::unregisterHidApp) {
+                            Text(stringResource(R.string.ble_stop))
+                        }
+                    }
+                    TextButton(onClick = {
+                        if (waiting) {
+                            viewModel.refreshBondedDevices()
+                            showDeviceSelector = true
+                        } else viewModel.unregisterHidApp()
+                    }) { Text(stringResource(if (waiting) R.string.btn_devices else R.string.ble_stop)) }
+                }
+            }
             else -> MainStatusContent(
                 viewModel = viewModel,
                 isRegistered = isRegistered,
                 isConnected = isConnected,
                 connectedDevice = connectedDevice,
                 proxyReady = proxyReady,
-                reportsSent = reportsSent,
                 bluetoothAvailable = bluetoothAvailable,
                 compact = compact,
                 onOpenDevices = {
@@ -1024,7 +1056,27 @@ private fun StatusCard(
         }
     }
 
-    if (showDeviceSelector) {
+    if (showDeviceSelector && profile == "xbox_ble") {
+        AlertDialog(
+            onDismissRequest = { showDeviceSelector = false },
+            title = { Text(stringResource(R.string.ble_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.ble_pick))
+                    if (bondedDevices.isEmpty()) Text(stringResource(R.string.ble_no_hosts))
+                    bondedDevices.forEach { (name, address) ->
+                        TextButton(onClick = {
+                            showDeviceSelector = false
+                            viewModel.switchToDevice(address)
+                        }) { Text("$name · $address") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDeviceSelector = false }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        )
+    } else if (showDeviceSelector) {
         DeviceSelectorSheet(
             isConnected = isConnected,
             isRegistered = isRegistered,
@@ -1107,13 +1159,18 @@ private fun InitBtContent(viewModel: GamepadViewModel, compact: Boolean) {
 }
 
 @Composable
+private fun ReportCounter(viewModel: GamepadViewModel, compact: Boolean) {
+    val sent by viewModel.reportsSent.collectAsState()
+    Text("#$sent", fontSize = if (compact) 9.sp else 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
 private fun MainStatusContent(
     viewModel: GamepadViewModel,
     isRegistered: Boolean,
     isConnected: Boolean,
     connectedDevice: String?,
     proxyReady: Boolean,
-    reportsSent: Long,
     bluetoothAvailable: Boolean,
     compact: Boolean,
     onOpenDevices: () -> Unit
@@ -1141,11 +1198,7 @@ private fun MainStatusContent(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "#$reportsSent",
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    ReportCounter(viewModel, compact)
                 }
             }
         } else {
@@ -1178,7 +1231,7 @@ private fun MainStatusContent(
                 )
                 if (isConnected) {
                     Spacer(Modifier.width(6.dp))
-                    Text("#$reportsSent", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ReportCounter(viewModel, compact)
                 }
             }
         }
