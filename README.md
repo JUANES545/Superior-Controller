@@ -10,18 +10,15 @@
   &nbsp; · &nbsp; v1.9.0 &nbsp; · &nbsp; Android 9+
 </p>
 
-![Superior Controller in landscape mode with two thumbsticks, shoulder triggers, a D-pad and Xbox buttons. The center panel shows an active Bluetooth connection.](docs/images/superior-controller.png)
+https://github.com/user-attachments/assets/38213fdf-fdba-4a15-bf38-548a0ebb9071
+
+**Xbox Bluetooth · 24-second animated demo** (not gameplay footage)<br>
+Use **RT** to accelerate, steer with the **left stick** and brake with **LT**.
 
 <a name="features"></a>
 
-Choose an Xbox or PlayStation layout. Adjust vibration and button sounds, or record a sequence and replay it later.
-
-<p align="center">
-  <img src="docs/images/connection.svg" width="480" alt="Your phone sends gamepad inputs directly to your PC over Bluetooth.">
-</p>
-
 1. Install the APK and allow Bluetooth access.
-2. Choose your [controller profile](docs/README.md#pairing) and pair your phone with your PC.
+2. Pick an [Xbox or PlayStation profile](docs/README.md#pairing) and pair your phone with your PC.
 3. Once connected, open a game that supports a controller.
 
 [Controller guide](docs/README.md) · [Timing](docs/README.md#timing) · [Optional USB and MCP tools](docs/mcp/README.md) · [Release notes](CHANGELOG.md)

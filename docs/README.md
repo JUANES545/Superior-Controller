@@ -2,7 +2,13 @@
 
 [Download the app](../README.md) · [Pairing](#pairing) · [Timing](#timing) · [Build from source](#building-from-source) · [USB, CLI and MCP](mcp/README.md)
 
+[![Superior Controller in landscape mode with two thumbsticks, shoulder triggers, a D-pad and Xbox buttons. The center panel shows an active Bluetooth connection.](images/superior-controller.png)](images/superior-controller.png)
+
 ## Pairing
+
+<p align="center">
+  <a href="images/connection.svg"><img src="images/connection.svg" width="480" alt="Your phone sends gamepad inputs directly to your PC over Bluetooth."></a>
+</p>
 
 Use Android 9 or later and a host that accepts Bluetooth gamepads. Grant Bluetooth permissions when prompted. On Android 12 or later, look for **Nearby devices**.
 
