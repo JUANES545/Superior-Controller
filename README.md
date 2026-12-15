@@ -2,7 +2,8 @@
 
 <p align="center">
   Turn your Android phone into a Bluetooth gamepad.<br>
-  Play on a compatible PC without installing anything on the computer.
+  Play without installing PC software.<br>
+  For computer control, <a href="docs/mcp/README.md">set up the optional MCP server</a>.
 </p>
 
 <p align="center">
@@ -18,10 +19,16 @@ Use **RT** to accelerate, steer with the **left stick** and brake with **LT**.
 <a name="features"></a>
 
 1. Install the APK and allow Bluetooth access.
-2. Pick an [Xbox or PlayStation profile](docs/README.md#pairing) and pair your phone with your PC.
-3. Once connected, open a game that supports a controller.
+2. Choose an [Xbox or PlayStation profile](docs/README.md#pairing) and pair your PC.
+3. Open a controller-compatible game.
 
-[Controller guide](docs/README.md) · [Timing](docs/README.md#timing) · [Optional USB and MCP tools](docs/mcp/README.md) · [Release notes](CHANGELOG.md)
+## Computer control
+
+Use the CLI or a Model Context Protocol (MCP) client that supports stdio. Authorize USB debugging and ADB control on your phone to check status, press buttons, move sticks and squeeze triggers without simulating screen taps.
+
+[Download the optional MCP server and CLI (ZIP)](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.0/superior-controller-mcp.zip)
+
+[Controller guide](docs/README.md) · [Timing](docs/README.md#timing) · [Release notes](CHANGELOG.md)
 
 ## License
 
