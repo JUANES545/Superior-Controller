@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On-device ADB consent with a temporary or remembered grant, revocation, input leases and optional in-memory command and BLE timing diagnostics.
 
 ### Changed
+- The public APK installs independently as `io.github.juanes545.superiorcontroller` with its own data and permissions. The CLI and MCP server select this installation by default.
 - Xbox BLE requests high connection priority during active use. Continuous live analog updates share a 45 ms cadence, while button changes, marked reversals and releases bypass the wait. Raw playback and Classic HID keep their own timing.
 - Touch sticks react on first contact and track the original finger. The controller screen updates stick positions without redrawing unrelated controls for each movement.
 

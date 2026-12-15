@@ -88,6 +88,12 @@ dependencies {
     add("parallelImplementation", libs.androidx.compose.ui.test.manifest)
 }
 
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.applicationId.set("io.github.juanes545.superiorcontroller")
+    }
+}
+
 val checkControlParity by tasks.registering {
     group = "verification"
     description = "Require command coverage or an explicit local-only decision for controller actions."

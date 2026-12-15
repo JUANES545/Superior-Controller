@@ -9,7 +9,8 @@ import subprocess
 import sys
 
 VERSION = 1
-URIS = {"standard": "content://com.example.superiorcontroller.control",
+URIS = {"standard": "content://io.github.juanes545.superiorcontroller.control",
+        "debug": "content://com.example.superiorcontroller.control",
         "parallel": "content://com.example.superiorcontroller.parallel.control"}
 target = "standard"
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")

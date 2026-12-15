@@ -48,12 +48,10 @@ reopen the app. No previous input, macro, command history or timing samples
 resume. `status` returns `remembered` and `remainingMs`
 (`null` for unlimited). Input leases and sequence limits still apply.
 
-The `parallel` build displays **Superior Controller** and the same version as
-the standard build. Its package ID is `com.example.superiorcontroller.parallel`.
-It has separate app data, settings,
-permissions and provider authority. Android Bluetooth pairing and the HID
-profile are system-wide: unregister the other app before using this one.
-Do not remove an existing installation to resolve a signing mismatch.
+Version 1.9.0 installs independently alongside earlier releases. Each app
+has its own settings, recordings, permissions and USB approval. Android
+shares Bluetooth pairing and the HID profile across apps. Use one controller
+at a time. Check **Settings → About** for the package ID.
 
 Only `parallel` defaults **Command log** and **Command latency** to on within
 an authorized ADB session. It remembers each switch, including off, across
@@ -64,9 +62,15 @@ the session. The app saves only the switch choices, never diagnostic samples.
 
 ## Check the connection
 
-The default is the release app, `com.example.superiorcontroller`. Only for a
-separate developer installation, add `--variant parallel` before the action
-or `--stdio`. There is no automatic fallback between packages.
+Both the CLI and the MCP examples target the public release by default.
+For developer builds, insert the indicated arguments before the command or
+`--stdio`. The client never falls back to another installation.
+
+| Build | Android package | Arguments |
+|---|---|---|
+| Release | `io.github.juanes545.superiorcontroller` | None (`--variant standard`) |
+| Debug | `com.example.superiorcontroller` | `--variant debug` |
+| Parallel | `com.example.superiorcontroller.parallel` | `--variant parallel` |
 
 Windows PowerShell:
 
@@ -395,8 +399,7 @@ share the debugging host. Only use trusted authorized computers.
    instrumentation on an authorized physical test device only. Instrumentation
    targets **only the parallel app**. The Compose test activity is packaged in
    `parallel`, not in `release`. Verify both signatures, version codes and the
-   target package first. To preserve app data, update in place and invoke the
-   runner explicitly instead of a task that uninstalls the app:
+   target package first. Update in place and invoke the runner directly:
 
    ```powershell
    adb -d install -r .\app\build\outputs\apk\parallel\app-parallel.apk

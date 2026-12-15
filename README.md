@@ -9,6 +9,8 @@ Use your Android phone as a Bluetooth gamepad. For touch controls, install **onl
 | [Android app](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.0/app-release.apk) | Install on Android 9 or later. |
 | [Optional CLI and MCP server](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.0/superior-controller-mcp.zip) | Let a trusted computer send commands to the app over USB. Includes Python source, setup instructions and configuration examples. |
 
+Version 1.9.0 installs independently alongside earlier versions as `io.github.juanes545.superiorcontroller`. It has its own settings, recordings and permissions. Your earlier installation keeps its data. The USB tools target the new app by default.
+
 ## Optional computer control
 
 The [USB tools](tools/README.md) work on Windows, macOS and Linux with Python 3.10+ and [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools). Use the CLI directly or connect a compatible Model Context Protocol (MCP) host that launches local stdio servers. No specific editor, model, account or Python package is required.
@@ -65,6 +67,8 @@ Xbox BLE submits continuous live stick and trigger motion at most once per 45 ms
 5. **Play** once connected. The host and game must support the selected controller profile.
 
 ## Architecture
+
+The Kotlin namespace stays the same across builds. The [Android package ID](tools/README.md#check-the-connection) identifies the installation.
 
 ```
 com.example.superiorcontroller

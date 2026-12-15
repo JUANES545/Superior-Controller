@@ -16,6 +16,15 @@ class ContractTest(unittest.TestCase):
         token = base64.urlsafe_b64encode(json.dumps(reply).encode()).decode().rstrip("=")
         run.return_value = subprocess.CompletedProcess([], 0, f"Result: Bundle[{{reply={token}}}]\n", "")
         self.assertEqual(superior.tools(), [tool])
+        self.assertIn("content://io.github.juanes545.superiorcontroller.control", run.call_args.args[0])
+
+    @patch("superior.target", "debug")
+    @patch("superior.subprocess.run")
+    def test_debug_keeps_its_own_provider(self, run):
+        run.return_value = subprocess.CompletedProcess([], 1, "", "missing")
+        with self.assertRaises(superior.ControlError):
+            superior.invoke("status", {})
+        run.assert_called_once()
         self.assertIn("content://com.example.superiorcontroller.control", run.call_args.args[0])
 
     @patch("superior.invoke")
