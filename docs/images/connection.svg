@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 108" role="img" aria-labelledby="title desc">
+  <title id="title">Phone to PC over Bluetooth</title>
+  <desc id="desc">The phone sends controller input directly to the PC without a cable or desktop app.</desc>
+  <rect width="480" height="108" rx="20" fill="#0d1117"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#e6edf3" stroke-width="3">
+      <rect x="35" y="22" width="66" height="37" rx="7" fill="#242b35"/>
+      <path d="M47 40h14m-7-7v14M383 54h58m-29 0v9m-12 0h24"/>
+      <rect x="383" y="18" width="58" height="36" rx="4" fill="#242b35"/>
+    </g>
+    <g stroke="#38e4ed" stroke-width="3">
+      <path d="M128 40h66l-7-7m7 7-7 7m99-7h66l-7-7m7 7-7 7"/>
+      <circle cx="240" cy="40" r="25" fill="#123139" stroke-width="1.5"/>
+      <path d="M230 31l20 18-10 9V22l10 9-20 18"/>
+    </g>
+  </g>
+  <circle cx="80" cy="44" r="4" fill="#a6e36b"/>
+  <circle cx="89" cy="35" r="4" fill="#6bc4ff"/>
+  <g font-family="system-ui, sans-serif" font-weight="600" font-size="20" text-anchor="middle" fill="#e6edf3">
+    <text x="68" y="91">Phone</text>
+    <text x="240" y="91" fill="#38e4ed">Bluetooth</text>
+    <text x="412" y="91">PC</text>
+  </g>
+</svg>
