@@ -7,10 +7,10 @@ read the same catalog from the phone. Neither simulates screen taps.
 
 ## Install
 
-Download the [Android APK](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.0/app-release.apk)
-and [portable tools ZIP](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.0/superior-controller-mcp.zip).
+Download the [Android APK](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.1/app-release.apk)
+and [portable tools ZIP](https://github.com/JUANES545/Superior-Controller/releases/download/v1.9.1/superior-controller-mcp.zip).
 Install the APK on Android 9+ and extract the ZIP on the computer. If you cloned
-the repository, change into [`tools`](../../tools/) instead. Run the examples from the directory
+the repository, change into `tools` instead. Run the examples from the directory
 containing `superior.py`. No pip packages or background service are needed.
 
 Install [Python 3.10+](https://www.python.org/downloads/) and
@@ -48,7 +48,7 @@ reopen the app. No previous input, macro, command history or timing samples
 resume. `status` returns `remembered` and `remainingMs`
 (`null` for unlimited). Input leases and sequence limits still apply.
 
-Version 1.9.0 installs independently alongside earlier releases. Each app
+Version 1.9.1 updates 1.9.0 in place. Both use a separate package from older releases. Each app
 has its own settings, recordings, permissions and USB approval. Android
 shares Bluetooth pairing and the HID profile across apps. Use one controller
 at a time. Check **Settings → About** for the package ID.
@@ -286,7 +286,7 @@ work and the receiving host. `diagnostics` includes the existing HID counters
 and playback statistics. Neither diagnostic switch can be enabled remotely.
 
 With **Command latency** on, `diagnostics` also returns `bleTiming`, `inputTrace`,
-`traceOrigin`, `clockNs` and `clockWallMs`. See the [timing definitions](../README.md#timing)
+`traceOrigin`, `clockNs` and `clockWallMs`. See the [timing definitions](https://github.com/JUANES545/Superior-Controller/blob/master/docs/README.md#timing)
 before comparing samples with a host clock. Turning the switch off clears the trace.
 
 `status` and `diagnostics` report `blePriority` for Xbox BLE. While the app is

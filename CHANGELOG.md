@@ -5,6 +5,11 @@ All notable changes to Superior Controller will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.1] - 2026-12-16
+
+### Changed
+- Updated the Android launcher icon to the Titanium design for standard, round, adaptive and themed icons. The notification icon stays the same.
+
 ## [1.9.0] - 2026-12-14
 
 ### Added
@@ -135,6 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MVVM architecture with StateFlow
 - README with project documentation and APK download link
 
+[1.9.1]: https://github.com/JUANES545/Superior-Controller/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/JUANES545/Superior-Controller/compare/v1.6.0...v1.7.0
