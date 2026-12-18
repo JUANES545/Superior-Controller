@@ -35,4 +35,4 @@ Use the CLI or a Model Context Protocol (MCP) client that supports stdio. Author
 
 ## License
 
-This project is provided as-is for personal and educational use.
+The original source code for Superior Controller, including the CLI and MCP server, is licensed under the [MIT License](LICENSE). Third-party components retain their own licenses.
